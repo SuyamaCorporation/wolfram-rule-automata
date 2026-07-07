@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wolfram 初等セルオートマトン 256ルール全探索</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: #0c0c0c; }
+  canvas { image-rendering: pixelated; display: block; }
+  input[type=range] { accent-color: #f59e0b; }
+  .panel { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); }
+  .rule-bit { width:28px; height:28px; border-radius:4px; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:bold; cursor:pointer; transition:all 0.15s; }
+  .bit-on { background:#f59e0b; color:#000; }
+  .bit-off { background:#333; color:#aaa; }
+</style>
+</head>
+<body class="text-white min-h-screen flex flex-col">
+<header class="px-4 py-3 flex items-center gap-3 border-b border-white/10">
+  <span class="text-2xl">🔢</span>
+  <h1 class="text-lg font-bold bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent">Wolfram 初等セルオートマトン 256ルール全探索</h1>
+</header>
+
+<div class="flex flex-1 overflow-hidden" style="min-height:0">
+  <!-- Controls -->
+  <aside class="w-72 flex-shrink-0 p-4 space-y-4 overflow-y-auto panel">
+    <!-- Rule number -->
+    <div class="panel rounded p-3">
+      <label class="text-xs text-gray-400 uppercase tracking-wider">ルール番号</label>
+      <div class="flex items-center gap-2 mt-2">
+        <input type="number" id="ruleInput" min="0" max="255" value="30"
+          class="w-20 bg-gray-800 border border-white/20 rounded px-2 py-1 text-sm text-amber-300 font-mono">
+        <input type="range" id="ruleSlider" min="0" max="255" value="30" class="flex-1">
+      </div>
+    </div>
+
+    <!-- 8-bit visual -->
+    <div class="panel rounded p-3">
+      <p class="text-xs text-gray-400 uppercase tracking-wider mb-2">ルール可視化 (8ビット)</p>
+      <div class="grid grid-cols-8 gap-1 mb-2" id="ruleBits"></div>
+      <div class="grid grid-cols-8 gap-1 text-center" id="rulePatterns"></div>
+    </div>
+
+    <!-- Grid settings -->
+    <div class="space-y-2">
+      <div>
+        <label class="text-xs text-gray-400 uppercase tracking-wider">セル幅 (px)</label>
+        <div class="flex items-center gap-2 mt-1">
+          <input type="range" id="cellSize" min="1" max="8" step="1" value="3" class="flex-1">
+          <span id="cellSizeVal" class="text-amber-300 text-xs w-6">3</span>
+        </div>
+      </div>
+      <div>
+        <label class="text-xs text-gray-400 uppercase tracking-wider">アニメ速度 (ms)</label>
+        <div class="flex items-center gap-2 mt-1">
+          <input type="range" id="speed" min="0" max="200" step="10" value="50" class="flex-1">
+          <span id="speedVal" class="text-amber-300 text-xs w-12">50ms</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Color -->
+    <div>
+      <label class="text-xs text-gray-400 uppercase tracking-wider">カラー</label>
+      <select id="colorScheme" class="mt-1 w-full bg-gray-800 border border-white/20 rounded px-2 py-1 text-sm text-white">
+        <option value="amber">Amber</option>
+        <option value="cyan">Cyan</option>
+        <option value="green">Green</option>
+        <option value="white">White on Black</option>
+        <option value="matrix">Matrix</option>
+      </select>
+    </div>
+
+    <!-- Buttons -->
+    <div class="space-y-2">
+      <button id="playBtn" class="w-full bg-amber-700 hover:bg-amber-600 rounded px-3 py-2 text-sm font-medium transition">一時停止</button>
+      <button id="resetBtn" class="w-full bg-gray-700 hover:bg-gray-600 rounded px-3 py-2 text-sm font-medium transition">リセット</button>
+      <button id="randomBtn" class="w-full bg-gray-700 hover:bg-gray-600 rounded px-3 py-2 text-sm font-medium transition">ランダム初期状態</button>
+    </div>
+
+    <!-- Famous rules -->
+    <div class="panel rounded p-3">
+      <p class="text-xs text-gray-400 uppercase tracking-wider mb-2">有名ルール</p>
+      <div class="grid grid-cols-3 gap-1">
+        <button class="famRule text-xs bg-gray-700/60 hover:bg-amber-800/60 rounded px-2 py-2 font-mono" data-rule="30">Rule 30</button>
+        <button class="famRule text-xs bg-gray-700/60 hover:bg-amber-800/60 rounded px-2 py-2 font-mono" data-rule="90">Rule 90</button>
+        <button class="famRule text-xs bg-gray-700/60 hover:bg-amber-800/60 rounded px-2 py-2 font-mono" data-rule="110">Rule 110</button>
+        <button class="famRule text-xs bg-gray-700/60 hover:bg-amber-800/60 rounded px-2 py-2 font-mono" data-rule="184">Rule 184</button>
+        <button class="famRule text-xs bg-gray-700/60 hover:bg-amber-800/60 rounded px-2 py-2 font-mono" data-rule="250">Rule 250</button>
+        <button class="famRule text-xs bg-gray-700/60 hover:bg-amber-800/60 rounded px-2 py-2 font-mono" data-rule="45">Rule 45</button>
+      </div>
+    </div>
+
+    <div class="panel rounded p-3 text-xs text-gray-500 space-y-1">
+      <p class="text-gray-300 font-medium">ルール説明</p>
+      <p id="ruleDesc">Rule 30: カオス的・乱数生成に利用</p>
+    </div>
+  </aside>
+
+  <!-- Canvas area -->
+  <main class="flex-1 bg-black overflow-hidden relative">
+    <canvas id="caCanvas" class="absolute inset-0 w-full h-full"></canvas>
+  </main>
+</div>
+
+<script>
+const canvas = document.getElementById('caCanvas');
+const ctx = canvas.getContext('2d');
+
+let rule = 30;
+let running = true;
+let cells = [];
+let rowHistory = [];
+let animInterval = null;
+let randomInit = false;
+
+const ruleDescriptions = {
+  30: 'Rule 30: カオス的・乱数生成に利用 (クラスIII)',
+  90: 'Rule 90: シェルピンスキー三角形 (XOR演算)',
+  110: 'Rule 110: チューリング完全！ (クラスIV)',
+  184: 'Rule 184: 交通流モデル (クラスII)',
+  250: 'Rule 250: 単純周期パターン (クラスII)',
+  45: 'Rule 45: カオスパターン',
+};
+
+function getColors() {
+  const scheme = document.getElementById('colorScheme').value;
+  switch(scheme) {
+    case 'cyan': return ['#001a1a', '#06b6d4'];
+    case 'green': return ['#001100', '#22c55e'];
+    case 'white': return ['#000000', '#ffffff'];
+    case 'matrix': return ['#000000', '#00ff41'];
+    default: return ['#0a0500', '#f59e0b'];
+  }
+}
+
+function applyRule(left, center, right) {
+  const idx = (left << 2) | (center << 1) | right;
+  return (rule >> idx) & 1;
+}
+
+function initCells(rand = false) {
+  const cs = parseInt(document.getElementById('cellSize').value);
+  const numCells = Math.floor(canvas.width / cs);
+  cells = new Array(numCells).fill(0);
+  if (rand) {
+    for (let i = 0; i < numCells; i++) cells[i] = Math.random() < 0.3 ? 1 : 0;
+  } else {
+    cells[Math.floor(numCells / 2)] = 1;
+  }
+  rowHistory = [[...cells]];
+  redraw();
+}
+
+function step() {
+  const N = cells.length;
+  const next = new Array(N);
+  for (let i = 0; i < N; i++) {
+    const l = cells[(i - 1 + N) % N];
+    const c2 = cells[i];
+    const r = cells[(i + 1) % N];
+    next[i] = applyRule(l, c2, r);
+  }
+  cells = next;
+  rowHistory.push([...cells]);
+
+  const cs = parseInt(document.getElementById('cellSize').value);
+  const maxRows = Math.floor(canvas.height / cs);
+  if (rowHistory.length > maxRows) rowHistory.shift();
+
+  redraw();
+}
+
+function redraw() {
+  const cs = parseInt(document.getElementById('cellSize').value);
+  const [bg, fg] = getColors();
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  rowHistory.forEach((row, ri) => {
+    row.forEach((cell, ci) => {
+      if (cell) {
+        ctx.fillStyle = fg;
+        ctx.fillRect(ci * cs, ri * cs, cs, cs);
+      }
+    });
+  });
+}
+
+function updateRuleBits() {
+  const bitsEl = document.getElementById('ruleBits');
+  const patternsEl = document.getElementById('rulePatterns');
+  bitsEl.innerHTML = '';
+  patternsEl.innerHTML = '';
+  for (let i = 7; i >= 0; i--) {
+    const bit = (rule >> i) & 1;
+    const div = document.createElement('div');
+    div.className = `rule-bit ${bit ? 'bit-on' : 'bit-off'}`;
+    div.textContent = bit;
+    div.addEventListener('click', () => {
+      rule ^= (1 << i);
+      setRule(rule);
+    });
+    bitsEl.appendChild(div);
+
+    const pattern = document.createElement('div');
+    pattern.className = 'text-xs text-gray-500';
+    // 3-cell pattern for bit i
+    const l = (i >> 2) & 1, c2 = (i >> 1) & 1, r2 = i & 1;
+    pattern.innerHTML = `<span style="font-size:9px;line-height:1.2;display:block;color:#666">${l}${c2}${r2}</span>`;
+    patternsEl.appendChild(pattern);
+  }
+  document.getElementById('ruleDesc').textContent = ruleDescriptions[rule] || `Rule ${rule}`;
+}
+
+function setRule(n) {
+  rule = ((n % 256) + 256) % 256;
+  document.getElementById('ruleInput').value = rule;
+  document.getElementById('ruleSlider').value = rule;
+  updateRuleBits();
+  initCells(randomInit);
+}
+
+function startAnimation() {
+  if (animInterval) clearInterval(animInterval);
+  const speed = parseInt(document.getElementById('speed').value);
+  if (!running) return;
+  animInterval = setInterval(() => {
+    if (running) step();
+  }, speed);
+}
+
+// Events
+document.getElementById('ruleInput').addEventListener('input', e => {
+  setRule(parseInt(e.target.value) || 0);
+  startAnimation();
+});
+document.getElementById('ruleSlider').addEventListener('input', e => {
+  setRule(parseInt(e.target.value));
+  startAnimation();
+});
+document.getElementById('cellSize').addEventListener('input', e => {
+  document.getElementById('cellSizeVal').textContent = e.target.value;
+  resize();
+});
+document.getElementById('speed').addEventListener('input', e => {
+  document.getElementById('speedVal').textContent = e.target.value + 'ms';
+  startAnimation();
+});
+document.getElementById('colorScheme').addEventListener('change', redraw);
+
+document.getElementById('playBtn').addEventListener('click', () => {
+  running = !running;
+  document.getElementById('playBtn').textContent = running ? '一時停止' : '再開';
+  startAnimation();
+});
+document.getElementById('resetBtn').addEventListener('click', () => {
+  randomInit = false;
+  initCells(false);
+});
+document.getElementById('randomBtn').addEventListener('click', () => {
+  randomInit = true;
+  initCells(true);
+});
+
+document.querySelectorAll('.famRule').forEach(btn => {
+  btn.addEventListener('click', () => setRule(parseInt(btn.dataset.rule)));
+});
+
+function resize() {
+  canvas.width = canvas.offsetWidth;
+  canvas.height = canvas.offsetHeight;
+  initCells(randomInit);
+}
+
+window.addEventListener('resize', resize);
+resize();
+updateRuleBits();
+startAnimation();
+</script>
+</body>
+</html>
